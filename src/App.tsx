@@ -46,7 +46,7 @@ import {
 import { TrackInfo, IdentificationHistoryItem, ChatMessage, UserProfile, MusicLike, DirectMessage } from "./types";
 import { motion } from "motion/react";
 import { auth, db, googleAuthProvider, handleFirestoreError, OperationType } from "./firebase";
-import { onAuthStateChanged, signInWithPopup, signOut, User as FirebaseUser } from "firebase/auth";
+import { onAuthStateChanged, signInWithPopup, signOut, User as FirebaseUser, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInAnonymously } from "firebase/auth";
 import { collection, query, orderBy, limit, addDoc, onSnapshot, serverTimestamp, where, doc, setDoc, deleteDoc } from "firebase/firestore";
 
 // Dynamic translation dictionary supporting English and Persian (Farsi)
@@ -216,6 +216,14 @@ const TRANSLATIONS = {
     socialDmNoMessages: "No private messages yet. Say hello and find matching music tastes!",
     socialBackToDirectory: "Back to Directory",
     socialOnlineStatus: "Active",
+    authEmailLabel: "Email Address",
+    authPasswordLabel: "Password",
+    authSignInWithEmail: "Sign In with Email",
+    authSignUpWithEmail: "Create Account (Email)",
+    authOrSeparator: "OR",
+    authAnonymousBtn: "Enter as Guest (Instant)",
+    authToggleToSignUp: "Don't have an email account? Sign up here",
+    authToggleToSignIn: "Already have an email account? Sign in here",
   },
   fa: {
     title: "شناساگر ترانه و آهنگ",
@@ -382,6 +390,14 @@ const TRANSLATIONS = {
     socialDmNoMessages: "هنوز پیام خصوصی ارسال نشده است. گفتگو را شروع کنید!",
     socialBackToDirectory: "بازگشت به کاوشگران",
     socialOnlineStatus: "فعال",
+    authEmailLabel: "آدرس ایمیل",
+    authPasswordLabel: "رمز عبور",
+    authSignInWithEmail: "ورود با ایمیل",
+    authSignUpWithEmail: "ساخت حساب جدید با ایمیل",
+    authOrSeparator: "یا",
+    authAnonymousBtn: "ورود فوری به عنوان کاوشگر مهمان",
+    authToggleToSignUp: "حساب کاربری ایمیل ندارید؟ ثبت‌نام",
+    authToggleToSignIn: "حساب کاربری ایمیل دارید؟ ورود",
   }
 };
 
@@ -589,6 +605,11 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [showAuthTroubleshooting, setShowAuthTroubleshooting] = useState(false);
 
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [isAuthSignUpMode, setIsAuthSignUpMode] = useState(false);
+  const [isAuthSubmitting, setIsAuthSubmitting] = useState(false);
+
   // --- SOCIAL NETWORKING, LIKES, PROFILES & DIRECT MESSAGING ---
   const [myProfile, setMyProfile] = useState<UserProfile | null>(null);
   const [allProfiles, setAllProfiles] = useState<UserProfile[]>([]);
@@ -768,6 +789,51 @@ export default function App() {
       }
       setAuthError(errMsg);
       setShowAuthTroubleshooting(true);
+    }
+  };
+
+  const handleEmailAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authEmail || !authPassword) return;
+    setAuthError(null);
+    setIsAuthSubmitting(true);
+    try {
+      if (isAuthSignUpMode) {
+        await createUserWithEmailAndPassword(auth, authEmail, authPassword);
+      } else {
+        await signInWithEmailAndPassword(auth, authEmail, authPassword);
+      }
+      setAuthEmail("");
+      setAuthPassword("");
+    } catch (err: any) {
+      console.error("Email authentication failed:", err);
+      let errMsg = err.code || err.message || "unknown_error";
+      if (err.code === "auth/weak-password") {
+        errMsg = lang === "fa" ? "رمز عبور باید حداقل ۶ کاراکتر باشد" : "Password should be at least 6 characters";
+      } else if (err.code === "auth/email-already-in-use") {
+        errMsg = lang === "fa" ? "این ایمیل قبلاً ثبت نام شده است" : "This email is already in use";
+      } else if (err.code === "auth/invalid-email") {
+        errMsg = lang === "fa" ? "آدرس ایمیل نامعتبر است" : "Invalid email address";
+      } else if (err.code === "auth/invalid-credential" || err.code === "auth/wrong-password" || err.code === "auth/user-not-found") {
+        errMsg = lang === "fa" ? "ایمیل یا رمز عبور اشتباه است" : "Invalid email or wrong password";
+      }
+      setAuthError(errMsg);
+    } finally {
+      setIsAuthSubmitting(false);
+    }
+  };
+
+  const handleAnonymousAuth = async () => {
+    setAuthError(null);
+    setIsAuthSubmitting(true);
+    try {
+      await signInAnonymously(auth);
+    } catch (err: any) {
+      console.error("Anonymous sign-in failed:", err);
+      const errMsg = err.code || err.message || "unknown_error";
+      setAuthError(errMsg);
+    } finally {
+      setIsAuthSubmitting(false);
     }
   };
 
@@ -2778,6 +2844,8 @@ export default function App() {
                               {s.chatSignInDesc}
                             </p>
                           </div>
+
+                          {/* 1. Google sign-in button */}
                           <button
                             onClick={handleSignIn}
                             className="w-full bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold py-2 px-3 rounded-lg inline-flex items-center justify-center gap-1.5 transition shadow-sm active:scale-95 cursor-pointer font-sans"
@@ -2785,6 +2853,93 @@ export default function App() {
                             <Award className="w-3.5 h-3.5 text-amber-400" />
                             {s.chatSignInBtn}
                           </button>
+
+                          {/* OR separator */}
+                          <div className="flex items-center my-3 text-[10px] uppercase font-bold tracking-wider text-white/20">
+                            <div className="flex-1 border-t border-white/5"></div>
+                            <span className="px-2">{s.authOrSeparator}</span>
+                            <div className="flex-1 border-t border-white/5"></div>
+                          </div>
+
+                          {/* 2. Email & Password registration/login form */}
+                          <form onSubmit={handleEmailAuth} className="space-y-3 text-left">
+                            <div className="text-center font-bold text-[10.5px] tracking-wide text-indigo-400 mb-1">
+                              {isAuthSignUpMode ? s.authSignUpWithEmail : s.authSignInWithEmail}
+                            </div>
+                            
+                            <div>
+                              <label className="block text-[10px] font-semibold text-white/50 mb-1">{s.authEmailLabel}</label>
+                              <input
+                                type="email"
+                                required
+                                value={authEmail}
+                                onChange={(e) => setAuthEmail(e.target.value)}
+                                className={`w-full p-2 rounded-lg text-xs outline-none transition ${styleInput}`}
+                                placeholder="name@example.com"
+                              />
+                            </div>
+
+                            <div>
+                              <label className="block text-[10px] font-semibold text-white/50 mb-1">{s.authPasswordLabel}</label>
+                              <input
+                                type="password"
+                                required
+                                minLength={6}
+                                value={authPassword}
+                                onChange={(e) => setAuthPassword(e.target.value)}
+                                className={`w-full p-2 rounded-lg text-xs outline-none transition ${styleInput}`}
+                                placeholder="••••••••"
+                              />
+                            </div>
+
+                            <button
+                              type="submit"
+                              disabled={isAuthSubmitting}
+                              className={`w-full py-2 px-3 rounded-lg text-xs font-bold transition text-center flex items-center justify-center gap-1.5 cursor-pointer ${
+                                isAuthSubmitting ? "bg-indigo-600/50 cursor-not-allowed text-white/50" : "bg-indigo-700 hover:bg-indigo-600 text-white"
+                              }`}
+                            >
+                              {isAuthSubmitting && <RefreshCw className="w-3 h-3 animate-spin" />}
+                              {isAuthSignUpMode ? s.authSignUpWithEmail : s.authSignInWithEmail}
+                            </button>
+
+                            {/* Toggle sign-up / sign-in */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsAuthSignUpMode(!isAuthSignUpMode);
+                                setAuthError(null);
+                              }}
+                              className="w-full text-center text-[10px] text-indigo-400 hover:underline pt-1 font-semibold cursor-pointer"
+                            >
+                              {isAuthSignUpMode ? s.authToggleToSignIn : s.authToggleToSignUp}
+                            </button>
+                          </form>
+
+                          {/* OR separator */}
+                          <div className="flex items-center my-3 text-[10px] uppercase font-bold tracking-wider text-white/20">
+                            <div className="flex-1 border-t border-white/5"></div>
+                            <span className="px-2">{s.authOrSeparator}</span>
+                            <div className="flex-1 border-t border-white/5"></div>
+                          </div>
+
+                          {/* 3. Instant Anonymous Authentication key */}
+                          <button
+                            type="button"
+                            onClick={handleAnonymousAuth}
+                            disabled={isAuthSubmitting}
+                            className="w-full border border-indigo-500/30 hover:border-indigo-500 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-300 font-semibold text-xs py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition cursor-pointer"
+                          >
+                            <Users className="w-3.5 h-3.5" />
+                            {s.authAnonymousBtn}
+                          </button>
+
+                          {/* Error displaying area */}
+                          {authError && !showAuthTroubleshooting && (
+                            <div className="p-2 rounded bg-rose-500/10 border border-rose-500/20 text-rose-400 text-[10.5px] font-semibold text-center leading-normal">
+                              ⚠️ {authError}
+                            </div>
+                          )}
 
                           {/* Troubleshooting toggle button */}
                           <button
