@@ -1,0 +1,6 @@
+{
+  "name": "Song Identifier",
+  "description": "Identify any song quickly by uploading a video or audio clip, recording live, or entering a line or two of lyrics.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

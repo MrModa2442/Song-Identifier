@@ -1,0 +1,79 @@
+{
+  "entities": {
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "A message sent by an authenticated user in either global or track-specific lounges",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "userName": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "trackId": { "type": "string" },
+        "songName": { "type": "string" },
+        "artist": { "type": "string" }
+      },
+      "required": ["userId", "userEmail", "text", "createdAt", "trackId"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public profile details of a music explorer, allowing discovery and bio sharing",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "userName": { "type": "string" },
+        "bio": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userEmail", "userName", "updatedAt"]
+    },
+    "MusicLike": {
+      "title": "MusicLike",
+      "description": "A registry of a song favorited by a user, showing up on their profiles",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "userName": { "type": "string" },
+        "songName": { "type": "string" },
+        "artist": { "type": "string" },
+        "likedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userEmail", "songName", "artist", "likedAt"]
+    },
+    "DirectMessage": {
+      "title": "DirectMessage",
+      "description": "A secure, peer-to-peer chat message between two music discoverers",
+      "type": "object",
+      "properties": {
+        "chatId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "receiverId": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chatId", "senderId", "senderName", "receiverId", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "chat_messages/{messageId}": {
+      "schema": "ChatMessage",
+      "description": "Collection of real-time song lounge chats"
+    },
+    "user_profiles/{profileId}": {
+      "schema": "UserProfile",
+      "description": "User profile records containing names and discovery settings"
+    },
+    "music_likes/{likeId}": {
+      "schema": "MusicLike",
+      "description": "Individual song likes mapped globally or per-user"
+    },
+    "direct_messages/{msgId}": {
+      "schema": "DirectMessage",
+      "description": "Direct message exchange between users"
+    }
+  }
+}

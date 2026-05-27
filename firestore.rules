@@ -1,0 +1,131 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Global Safety Net Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Common Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+
+    // Chat Message Validator
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['userId', 'userEmail', 'userName', 'text', 'createdAt', 'trackId'])
+        && data.keys().size() >= 6
+        && data.userId == request.auth.uid
+        && data.userEmail is string 
+        && data.userEmail.size() > 0 
+        && data.userEmail.size() <= 120
+        && data.userName is string 
+        && data.userName.size() <= 80
+        && data.text is string 
+        && data.text.size() > 0 
+        && data.text.size() <= 1000
+        && data.trackId is string 
+        && data.trackId.size() > 0 
+        && data.trackId.size() <= 200
+        && data.createdAt == request.time;
+    }
+
+    // User Profile Validator
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['userId', 'userEmail', 'userName', 'updatedAt'])
+        && data.keys().size() >= 4
+        && data.userId == request.auth.uid
+        && data.userEmail is string 
+        && data.userEmail.size() > 0 
+        && data.userEmail.size() <= 120
+        && data.userName is string 
+        && data.userName.size() > 0
+        && data.userName.size() <= 80
+        && (!data.keys().contains('bio') || (data.bio is string && data.bio.size() <= 300))
+        && data.updatedAt == request.time;
+    }
+
+    // Music Like Validator
+    function isValidMusicLike(data) {
+      return data.keys().hasAll(['userId', 'userEmail', 'songName', 'artist', 'likedAt'])
+        && data.keys().size() >= 5
+        && data.userId == request.auth.uid
+        && data.userEmail is string 
+        && data.userEmail.size() > 0 
+        && data.userEmail.size() <= 120
+        && (!data.keys().contains('userName') || (data.userName is string && data.userName.size() <= 80))
+        && data.songName is string 
+        && data.songName.size() > 0 
+        && data.songName.size() <= 200
+        && data.artist is string 
+        && data.artist.size() > 0 
+        && data.artist.size() <= 200
+        && data.likedAt == request.time;
+    }
+
+    // Direct Message Validator
+    function isValidDirectMessage(data) {
+      return data.keys().hasAll(['chatId', 'senderId', 'senderName', 'receiverId', 'text', 'createdAt'])
+        && data.keys().size() == 6
+        && data.senderId == request.auth.uid
+        && data.senderName is string 
+        && data.senderName.size() > 0 
+        && data.senderName.size() <= 80
+        && data.receiverId is string 
+        && data.receiverId.size() > 0 
+        && data.receiverId.size() <= 128
+        && data.chatId is string 
+        && data.chatId.size() > 0 
+        && data.chatId.size() <= 300
+        && data.text is string 
+        && data.text.size() > 0 
+        && data.text.size() <= 1000
+        && data.createdAt == request.time;
+    }
+
+    // --- ACCESSIBILITY RULES ---
+
+    // Chat Lounge rules
+    match /chat_messages/{messageId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() 
+        && isValidId(messageId) 
+        && isValidChatMessage(request.resource.data);
+    }
+
+    // User Profile rules
+    // User profiles are readable by other logged-in listeners so they can discover profiles.
+    match /user_profiles/{profileId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() 
+        && profileId == request.auth.uid 
+        && isValidUserProfile(request.resource.data);
+    }
+
+    // Music Likes rules
+    match /music_likes/{likeId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() 
+        && isValidId(likeId) 
+        && isValidMusicLike(request.resource.data);
+      allow delete: if isSignedIn() 
+        && resource.data.userId == request.auth.uid;
+    }
+
+    // Direct Messages rules (Direct Chat)
+    match /direct_messages/{msgId} {
+      allow get: if isSignedIn() && (resource.data.senderId == request.auth.uid || resource.data.receiverId == request.auth.uid);
+      allow list: if isSignedIn() && (resource.data.senderId == request.auth.uid || resource.data.receiverId == request.auth.uid);
+      allow create: if isSignedIn() 
+        && isValidId(msgId) 
+        && isValidDirectMessage(request.resource.data);
+    }
+  }
+}
