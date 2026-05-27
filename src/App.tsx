@@ -586,6 +586,8 @@ export default function App() {
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatInputText, setChatInputText] = useState("");
   const [isSendingMessage, setIsSendingMessage] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [showAuthTroubleshooting, setShowAuthTroubleshooting] = useState(false);
 
   // --- SOCIAL NETWORKING, LIKES, PROFILES & DIRECT MESSAGING ---
   const [myProfile, setMyProfile] = useState<UserProfile | null>(null);
@@ -745,10 +747,27 @@ export default function App() {
   }, [fbUser, selectedChatRoom, activeTrack]);
 
   const handleSignIn = async () => {
+    setAuthError(null);
     try {
       await signInWithPopup(auth, googleAuthProvider);
-    } catch (e) {
+    } catch (e: any) {
       console.error("Sign-in failed:", e);
+      let errMsg = "unknown_error";
+      if (e && typeof e === "object") {
+        if (e.code === "auth/unauthorized-domain") {
+          errMsg = "unauthorized_domain";
+        } else if (e.code === "auth/popup-blocked") {
+          errMsg = "popup_blocked";
+        } else if (e.code === "auth/popup-closed-by-user") {
+          errMsg = "popup_closed";
+        } else if (e.message && e.message.includes("unauthorized")) {
+          errMsg = "unauthorized_domain";
+        } else {
+          errMsg = e.code || e.message || "unknown_error";
+        }
+      }
+      setAuthError(errMsg);
+      setShowAuthTroubleshooting(true);
     }
   };
 
@@ -2746,25 +2765,148 @@ export default function App() {
                         <RefreshCw className="w-5 h-5 animate-spin text-indigo-500" />
                         <span className="text-[10px] text-white/50">Warming up live connections...</span>
                       </div>
-                    ) : !fbUser ? (
+                     ) : !fbUser ? (
                       /* Authenticate screen */
-                      <div className={`border p-6 rounded-xl text-center space-y-4 shadow-inner ${styleSubCard}`}>
-                        <div className="w-10 h-10 bg-indigo-500/10 rounded-full flex items-center justify-center mx-auto">
-                          <Compass className="w-5 h-5 text-indigo-500 animate-spin" style={{ animationDuration: "12s" }} />
+                      <div className="space-y-4">
+                        <div className={`border p-6 rounded-xl text-center space-y-4 shadow-inner ${styleSubCard}`}>
+                          <div className="w-10 h-10 bg-indigo-500/10 rounded-full flex items-center justify-center mx-auto">
+                            <Compass className="w-5 h-5 text-indigo-500 animate-spin" style={{ animationDuration: "12s" }} />
+                          </div>
+                          <div className="space-y-1">
+                            <h4 className={`text-xs font-bold ${styleTextTitle}`}>{s.chatSignInPrompt}</h4>
+                            <p className={`text-[10px] ${styleTextMuted} leading-relaxed max-w-xs mx-auto`}>
+                              {s.chatSignInDesc}
+                            </p>
+                          </div>
+                          <button
+                            onClick={handleSignIn}
+                            className="w-full bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold py-2 px-3 rounded-lg inline-flex items-center justify-center gap-1.5 transition shadow-sm active:scale-95 cursor-pointer font-sans"
+                          >
+                            <Award className="w-3.5 h-3.5 text-amber-400" />
+                            {s.chatSignInBtn}
+                          </button>
+
+                          {/* Troubleshooting toggle button */}
+                          <button
+                            onClick={() => setShowAuthTroubleshooting(!showAuthTroubleshooting)}
+                            className="text-[10px] text-indigo-400 hover:underline hover:text-indigo-300 font-semibold block mx-auto pt-1 cursor-pointer"
+                          >
+                            ⚙️ {lang === "fa" ? "مشکلی در ورود/عضویت دارید؟ راهنمای رفع مشکل" : "Having issues signing in/up? 10-Second Fix"}
+                          </button>
                         </div>
-                        <div className="space-y-1">
-                          <h4 className={`text-xs font-bold ${styleTextTitle}`}>{s.chatSignInPrompt}</h4>
-                          <p className={`text-[10px] ${styleTextMuted} leading-relaxed max-w-xs mx-auto`}>
-                            {s.chatSignInDesc}
-                          </p>
-                        </div>
-                        <button
-                          onClick={handleSignIn}
-                          className="w-full bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold py-2 px-3 rounded-lg inline-flex items-center justify-center gap-1.5 transition shadow-sm active:scale-95 cursor-pointer"
-                        >
-                          <Award className="w-3.5 h-3.5 text-amber-400" />
-                          {s.chatSignInBtn}
-                        </button>
+
+                        {showAuthTroubleshooting && (
+                          <div className={`border p-4 rounded-xl text-left space-y-3 animate-fade-in text-[11.5px] ${
+                            isLight ? "bg-amber-50/80 border-amber-200 text-slate-800" : "bg-indigo-950/20 border-indigo-500/10 text-slate-100"
+                          }`} style={{ direction: lang === "fa" ? "rtl" : "ltr" }}>
+                            <div className="flex justify-between items-center border-b border-indigo-500/10 pb-2">
+                              <span className="font-extrabold text-indigo-400 flex items-center gap-1">
+                                🛡️ {lang === "fa" ? "راهنمای فعال‌سازی ورود و عضویت" : "Auth Domain Troubleshooting"}
+                              </span>
+                              <button
+                                onClick={() => setShowAuthTroubleshooting(false)}
+                                className="text-[10px] px-1.5 py-0.5 rounded border border-indigo-500/30 text-indigo-400 hover:bg-indigo-500/10 cursor-pointer font-bold"
+                              >
+                                {lang === "fa" ? "بستن" : "Close"}
+                              </button>
+                            </div>
+
+                            {/* Detected Error Info */}
+                            {authError && (
+                              <div className="p-2 rounded bg-rose-500/10 border border-rose-500/20 text-rose-400 text-[10.5px] font-semibold font-mono">
+                                {lang === "fa" ? "کد خطای سیستم: " : "Error Code: "} [{authError}]
+                              </div>
+                            )}
+
+                            <div className="space-y-2 leading-relaxed text-xs">
+                              <p className="opacity-90">
+                                {lang === "fa" 
+                                  ? "فایربیس به صورت پیش‌فرض ورود کاربران را صرفاً از دامنه‌های ثبت‌شده قبول می‌کند. پس از انتشار یا در پیش‌نمایش، دامنه جدید نیز باید ثبت شود:"
+                                  : "Firebase restricts logins to registered domains. Once published, your new custom domain must be registered in the Firebase settings:"}
+                              </p>
+
+                              <ol className="list-decimal pl-4 pr-4 space-y-2 font-medium">
+                                <li>
+                                  {lang === "fa" ? (
+                                    <span>
+                                      وارد لینک زیر شوید تا به کنسول پروژه هدایت شوید:{" "}
+                                      <a
+                                        href="https://console.firebase.google.com/project/possible-yew-qszp9/authentication/settings"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="text-indigo-400 hover:underline font-extrabold"
+                                      >
+                                        تنظیمات گوگل فایربیس
+                                      </a>
+                                    </span>
+                                  ) : (
+                                    <span>
+                                      Open your dashboard:{" "}
+                                      <a
+                                        href="https://console.firebase.google.com/project/possible-yew-qszp9/authentication/settings"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="text-indigo-400 hover:underline font-extrabold"
+                                      >
+                                        Firebase Console settings
+                                      </a>
+                                    </span>
+                                  )}
+                                </li>
+                                <li>
+                                  {lang === "fa"
+                                    ? "به تب Settings (سهم تنظیمات در بالا) رفته و روی بخش Authorized domains بزنید."
+                                    : "Click on 'Settings' tab (next to Users/Templates), then 'Authorized domains'."}
+                                </li>
+                                <li>
+                                  {lang === "fa"
+                                    ? "روی افزودن دامنه (Add domain) کلیک کنید و دامنه فعلی زیر را جای‌گذاری کنید:"
+                                    : "Add a new domain and paste this exact domain URL hostname:"}
+                                  
+                                  <div className="flex gap-1.5 mt-1.5 items-center">
+                                    <input
+                                      type="text"
+                                      readOnly
+                                      value={typeof window !== "undefined" ? window.location.hostname : "ais-build-app.run.app"}
+                                      className={`p-1 px-2.5 font-mono text-[10px] rounded border flex-1 outline-none text-center ${
+                                        isLight ? "bg-white border-slate-300 text-slate-800" : "bg-[#0b0c1b] border-white/10 text-slate-100"
+                                      }`}
+                                    />
+                                    <button
+                                      onClick={() => {
+                                        if (typeof window !== "undefined") {
+                                          navigator.clipboard.writeText(window.location.hostname);
+                                          alert(lang === "fa" ? "دامنه با موفقیت کپی شد!" : "Completed! Domain copied to clipboard!");
+                                        }
+                                      }}
+                                      className="bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] py-1 px-2.5 rounded font-bold cursor-pointer shrink-0"
+                                    >
+                                      {lang === "fa" ? "کپی" : "Copy"}
+                                    </button>
+                                  </div>
+                                </li>
+                              </ol>
+
+                              <div className="pt-2.5 border-t border-indigo-500/10 space-y-2">
+                                <p className="text-[10px] opacity-75 italic leading-normal">
+                                  {lang === "fa"
+                                    ? "⚠️ نکته حریم خصوصی مرورگرها: برخی اوقات مرورگرها به دلیل مسدود بودن کوکی‌های شخص ثالث در آی‌فریم، پاپ‌آپ‌ها را مسدود می‌کنند. باز کردن برنامه در تب مجزا این مشکل را کاملاً حل می‌کند."
+                                    : "⚠️ Cross-Origin Note: Third-party cookie blocking inside iframes can sometimes block the login window. Opening the app in a standalone window bypasses this constraint."}
+                                </p>
+                                <button
+                                  onClick={() => {
+                                    if (typeof window !== "undefined") {
+                                      window.open(window.location.href, "_blank");
+                                    }
+                                  }}
+                                  className="w-full py-1.5 text-[10px] font-bold text-center bg-indigo-500/10 text-indigo-400 border border-indigo-400/20 rounded hover:bg-indigo-500/20 cursor-pointer"
+                                >
+                                  🚀 {lang === "fa" ? "باز کردن در پنجره مجزای بزرگ" : "Open App in Separate Tab"}
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     ) : (
                       /* Authenticated and sync'ed space */
